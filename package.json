@@ -1,0 +1,16 @@
+{
+  "name": "particle-nexus",
+  "version": "1.0.0",
+  "description": "Emergent particle life simulation with spatial grid and interaction matrix",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "dev": "tsc && npx serve .",
+    "start": "npx serve ."
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  },
+  "keywords": ["particle", "simulation", "canvas", "physics", "typescript"],
+  "license": "MIT"
+}

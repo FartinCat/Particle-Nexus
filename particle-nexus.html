@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Particle Nexus — Life Simulation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@800&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #05050c; --surface: rgba(255,255,255,0.04);
+      --border: rgba(255,255,255,0.08); --accent: #7df9ff;
+      --accent2: #ff6eb4; --text: #e8e8f0;
+      --muted: rgba(232,232,240,0.4); --panel-w: 268px;
+    }
+    html, body { height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: 'Space Mono', monospace; }
+    #app { position: relative; width: 100vw; height: 100vh; display: flex; }
+    #canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    #panel {
+      position: relative; z-index: 10; width: var(--panel-w); min-width: var(--panel-w);
+      padding: 22px 18px; background: rgba(5,5,16,0.78);
+      backdrop-filter: blur(20px) saturate(160%);
+      border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; gap: 16px; overflow-y: auto;
+    }
+    #panel-header { padding-bottom: 14px; border-bottom: 1px solid var(--border); }
+    #panel-header h1 { font-family: 'Syne', sans-serif; font-size: 20px; font-weight: 800; letter-spacing: -0.02em; color: var(--accent); line-height: 1.1; text-shadow: 0 0 20px var(--accent), 0 0 40px var(--accent); }
+    #panel-header p { font-size: 10px; color: var(--muted); margin-top: 4px; letter-spacing: 0.08em; text-transform: uppercase; }
+    .section-title { font-size: 9px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--accent2); font-weight: 700; padding-bottom: 4px; border-bottom: 1px solid rgba(255,110,180,0.2); }
+    .control { display: flex; flex-direction: column; gap: 5px; }
+    .control-row { display: flex; justify-content: space-between; align-items: baseline; }
+    .control-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
+    .control-value { font-size: 12px; font-weight: 700; color: var(--accent); min-width: 42px; text-align: right; font-variant-numeric: tabular-nums; }
+    input[type="range"] { -webkit-appearance: none; appearance: none; width: 100%; height: 2px; background: var(--border); border-radius: 2px; outline: none; cursor: pointer; }
+    input[type="range"]:hover { background: rgba(255,255,255,0.15); }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); cursor: pointer; transition: transform .15s, box-shadow .15s; }
+    input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.35); box-shadow: 0 0 20px var(--accent); }
+    input[type="range"]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; border: none; background: var(--accent); box-shadow: 0 0 10px var(--accent); cursor: pointer; }
+    .btn-row { display: flex; gap: 10px; }
+    button { flex: 1; padding: 9px 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font-family: 'Space Mono', monospace; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; border-radius: 4px; cursor: pointer; transition: all .15s; }
+    button:hover { background: rgba(125,249,255,0.1); border-color: var(--accent); color: var(--accent); box-shadow: 0 0 14px rgba(125,249,255,0.2); }
+    button.danger:hover { background: rgba(255,110,180,0.1); border-color: var(--accent2); color: var(--accent2); box-shadow: 0 0 14px rgba(255,110,180,0.2); }
+    button:active { transform: scale(0.96); }
+    #panel-footer { margin-top: auto; padding-top: 14px; border-top: 1px solid var(--border); font-size: 9px; color: var(--muted); letter-spacing: 0.07em; line-height: 1.7; }
+    #fps-badge { position: fixed; top: 14px; right: 14px; z-index: 20; padding: 6px 14px; background: rgba(5,5,16,0.72); backdrop-filter: blur(8px); border: 1px solid var(--border); border-radius: 20px; font-size: 10px; letter-spacing: 0.1em; color: var(--muted); }
+    #fps { color: var(--accent); font-weight: 700; }
+    #panel::-webkit-scrollbar { width: 3px; }
+    #panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+    @media (max-width: 480px) { :root { --panel-w: 210px; } #panel { padding: 14px 12px; } }
+  </style>
+</head>
+<body>
+<div id="app">
+  <canvas id="canvas"></canvas>
+  <aside id="panel">
+    <div id="panel-header">
+      <h1>PARTICLE<br>NEXUS</h1>
+      <p>Emergent life simulation</p>
+    </div>
+    <div class="section-title">Forces</div>
+    <!-- sliders injected by JS -->
+    <div id="panel-footer">
+      Spatial grid · 6×6 interaction matrix<br>
+      Emergent behaviour from simple rules.
+    </div>
+  </aside>
+</div>
+<div id="fps-badge"><span id="fps">200 particles</span></div>
+
+<script>
+// ─── Particle ────────────────────────────────────────────────────────────────
+class Particle {
+  constructor(w, h) {
+    this.x = Math.random() * w;
+    this.y = Math.random() * h;
+    const spd = 0.6 + Math.random() * 1.8;
+    const ang = Math.random() * Math.PI * 2;
+    this.vx = Math.cos(ang) * spd;
+    this.vy = Math.sin(ang) * spd;
+    this.radius = 2.5 + Math.random() * 3;
+    this.hue = Math.random() * 360;
+  }
+}
+
+// ─── Spatial Grid ────────────────────────────────────────────────────────────
+class SpatialGrid {
+  constructor(w, h, cellSize) {
+    this.cellSize = cellSize;
+    this.cols = Math.ceil(w / cellSize);
+    this.rows = Math.ceil(h / cellSize);
+    this.cells = new Map();
+  }
+  key(c, r) { return r * this.cols + c; }
+  clear() { this.cells.clear(); }
+  insert(p) {
+    const c = Math.floor(p.x / this.cellSize);
+    const r = Math.floor(p.y / this.cellSize);
+    const k = this.key(c, r);
+    if (!this.cells.has(k)) this.cells.set(k, []);
+    this.cells.get(k).push(p);
+  }
+  query(p, radius) {
+    const out = [];
+    const minC = Math.max(0, Math.floor((p.x - radius) / this.cellSize));
+    const maxC = Math.min(this.cols - 1, Math.floor((p.x + radius) / this.cellSize));
+    const minR = Math.max(0, Math.floor((p.y - radius) / this.cellSize));
+    const maxR = Math.min(this.rows - 1, Math.floor((p.y + radius) / this.cellSize));
+    for (let r = minR; r <= maxR; r++)
+      for (let c = minC; c <= maxC; c++) {
+        const cell = this.cells.get(this.key(c, r));
+        if (cell) for (const q of cell) out.push(q);
+      }
+    return out;
+  }
+}
+
+// ─── Interaction Matrix ──────────────────────────────────────────────────────
+const NUM_GROUPS = 6;
+function getGroup(hue) { return Math.floor((hue / 360) * NUM_GROUPS) % NUM_GROUPS; }
+
+class InteractionMatrix {
+  constructor() { this.randomise(); }
+  randomise() {
+    this.m = new Float32Array(NUM_GROUPS * NUM_GROUPS);
+    for (let i = 0; i < this.m.length; i++) this.m[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < NUM_GROUPS; i++) this.m[i * NUM_GROUPS + i] = -Math.abs(this.m[i * NUM_GROUPS + i]);
+  }
+  get(a, b) { return this.m[a * NUM_GROUPS + b]; }
+}
+
+// ─── Simulation ──────────────────────────────────────────────────────────────
+class Simulation {
+  constructor(count, w, h) {
+    this.w = w; this.h = h;
+    this.particles = Array.from({ length: count }, () => new Particle(w, h));
+    this.grid = new SpatialGrid(w, h, 80);
+    this.matrix = new InteractionMatrix();
+  }
+  resize(w, h) { this.w = w; this.h = h; this.grid = new SpatialGrid(w, h, 80); }
+  step(cfg, dt) {
+    const { repulsionStrength, attractionStrength, repulsionRadius, friction, maxSpeed } = cfg;
+    const attractR = repulsionRadius * 3;
+    this.grid.clear();
+    for (const p of this.particles) this.grid.insert(p);
+    for (const p of this.particles) {
+      const ga = getGroup(p.hue);
+      let fx = 0, fy = 0;
+      for (const q of this.grid.query(p, attractR)) {
+        if (q === p) continue;
+        const dx = q.x - p.x, dy = q.y - p.y;
+        const distSq = dx * dx + dy * dy;
+        if (distSq === 0) continue;
+        const dist = Math.sqrt(distSq);
+        if (dist < repulsionRadius) {
+          const s = repulsionStrength * (repulsionRadius - dist) / repulsionRadius;
+          fx -= (dx / dist) * s;
+          fy -= (dy / dist) * s;
+        } else if (dist < attractR) {
+          const gb = getGroup(q.hue);
+          const coeff = this.matrix.get(ga, gb);
+          const falloff = 1 - (dist - repulsionRadius) / (attractR - repulsionRadius);
+          const s = attractionStrength * coeff * falloff;
+          fx += (dx / dist) * s;
+          fy += (dy / dist) * s;
+        }
+      }
+      p.vx = (p.vx + fx * dt) * friction;
+      p.vy = (p.vy + fy * dt) * friction;
+      const spd = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+      if (spd > maxSpeed) { p.vx = p.vx / spd * maxSpeed; p.vy = p.vy / spd * maxSpeed; }
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0) p.x += this.w; if (p.x > this.w) p.x -= this.w;
+      if (p.y < 0) p.y += this.h; if (p.y > this.h) p.y -= this.h;
+    }
+  }
+}
+
+// ─── UI Builder ──────────────────────────────────────────────────────────────
+function buildUI(panel, cfg, state) {
+  function slider(label, min, max, step, get, set) {
+    const wrap = document.createElement('div'); wrap.className = 'control';
+    const top = document.createElement('div'); top.className = 'control-row';
+    const lbl = document.createElement('span'); lbl.className = 'control-label'; lbl.textContent = label;
+    const val = document.createElement('span'); val.className = 'control-value';
+    val.textContent = get().toFixed(step < 1 ? 2 : 0);
+    const input = document.createElement('input'); input.type = 'range';
+    input.min = min; input.max = max; input.step = step; input.value = get();
+    input.addEventListener('input', () => { const n = parseFloat(input.value); set(n); val.textContent = n.toFixed(step < 1 ? 2 : 0); });
+    top.append(lbl, val); wrap.append(top, input);
+    const footer = panel.querySelector('#panel-footer');
+    panel.insertBefore(wrap, footer);
+  }
+  slider('Repulsion Strength', 0, 5, 0.05, () => cfg.repulsionStrength, v => cfg.repulsionStrength = v);
+  slider('Attraction Strength', 0, 2, 0.01, () => cfg.attractionStrength, v => cfg.attractionStrength = v);
+  slider('Repulsion Radius', 10, 120, 1, () => cfg.repulsionRadius, v => cfg.repulsionRadius = v);
+  slider('Friction', 0.80, 1.0, 0.001, () => cfg.friction, v => cfg.friction = v);
+  slider('Max Speed', 0.5, 10, 0.1, () => cfg.maxSpeed, v => cfg.maxSpeed = v);
+  slider('Particle Count', 50, 400, 10, () => state.count, v => { state.count = v; state.rebuild(); });
+
+  const row = document.createElement('div'); row.className = 'btn-row';
+  const b1 = document.createElement('button'); b1.textContent = 'New Rules';
+  b1.addEventListener('click', () => state.sim.matrix.randomise());
+  const b2 = document.createElement('button'); b2.textContent = 'Reset'; b2.className = 'danger';
+  b2.addEventListener('click', () => state.rebuild());
+  row.append(b1, b2);
+  const footer = panel.querySelector('#panel-footer');
+  panel.insertBefore(row, footer);
+}
+
+// ─── Main ────────────────────────────────────────────────────────────────────
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const fpsEl = document.getElementById('fps');
+
+const cfg = {
+  repulsionStrength: 1.2,
+  attractionStrength: 0.4,
+  repulsionRadius: 30,
+  friction: 0.97,
+  maxSpeed: 4,
+};
+
+const state = { count: 200, sim: null, rebuild: null };
+state.rebuild = () => { state.sim = new Simulation(state.count, canvas.width, canvas.height); };
+
+function resize() {
+  canvas.width = canvas.offsetWidth;
+  canvas.height = canvas.offsetHeight;
+  if (state.sim) state.sim.resize(canvas.width, canvas.height);
+}
+
+resize();
+state.rebuild();
+buildUI(document.getElementById('panel'), cfg, state);
+window.addEventListener('resize', resize);
+
+let last = performance.now();
+let frameCount = 0;
+
+function draw(p) {
+  const spd = Math.sqrt(p.vx * p.vx + p.vy * p.vy);
+  const L = 55 + (spd / Math.max(cfg.maxSpeed, 0.1)) * 28;
+  const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.radius * 2.8);
+  g.addColorStop(0, `hsla(${p.hue},90%,${L}%,0.85)`);
+  g.addColorStop(1, `hsla(${p.hue},90%,${L}%,0)`);
+  ctx.beginPath(); ctx.arc(p.x, p.y, p.radius * 2.8, 0, Math.PI * 2);
+  ctx.fillStyle = g; ctx.fill();
+  ctx.beginPath(); ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+  ctx.fillStyle = `hsla(${p.hue},95%,${L + 12}%,1)`; ctx.fill();
+}
+
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((now - last) / 16.67, 3);
+  last = now;
+  frameCount++;
+  if (frameCount % 30 === 0) {
+    fpsEl.textContent = `${state.sim.particles.length} particles`;
+    frameCount = 0;
+  }
+  ctx.fillStyle = 'rgba(5,5,12,0.22)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  state.sim.step(cfg, dt);
+  for (const p of state.sim.particles) draw(p);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

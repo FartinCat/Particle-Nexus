@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Particle Nexus — Life Simulation</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="canvas"></canvas>
+
+    <aside id="panel">
+      <div id="panel-header">
+        <h1>PARTICLE<br>NEXUS</h1>
+        <p>Emergent life simulation</p>
+      </div>
+
+      <div class="section-title">Forces</div>
+      <!-- Controls injected by ui.ts -->
+
+      <div id="panel-footer">
+        200 particles · spatial grid · interaction matrix<br>
+        Emergent behaviour from simple rules.
+      </div>
+    </aside>
+  </div>
+
+  <div id="fps-badge">
+    <span id="fps">— particles</span>
+  </div>
+
+  <script type="module" src="dist/main.js"></script>
+</body>
+</html>
